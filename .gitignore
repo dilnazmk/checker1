@@ -5,6 +5,7 @@ dist/
 *.db-shm
 playwright-report/
 test-results/
+coverage/
 
 # Local data and OS files
 *.db
