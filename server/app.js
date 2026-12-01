@@ -143,6 +143,14 @@ export async function createApp({ db, env = process.env, analyze = data => analy
     const group = await db.one('INSERT INTO groups (teacher_id, name, created_at) VALUES (?, ?, ?) RETURNING id, name, created_at', [req.user.id, name, now()]);
     res.status(201).json({ ...group, student_count: 0 });
   });
+  app.delete('/api/groups/:id', teacher, async (req, res) => {
+    const group = await ownedGroup(req);
+    await db.transaction(async tx => {
+      await tx.query('UPDATE students SET group_id = NULL WHERE group_id = ?', [group.id]);
+      await tx.query('DELETE FROM groups WHERE id = ?', [group.id]);
+    });
+    res.sendStatus(204);
+  });
   app.post('/api/groups/:id/rename', teacher, async (req, res) => {
     const group = await ownedGroup(req);
     const name = requiredText(req.body?.name, 'Group name');
