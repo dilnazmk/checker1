@@ -95,6 +95,24 @@ test('grading validates whole numbers and updates student history', async () => 
   assert.equal((await teacher.get(`/api/groups/${groupId}`)).body.students.length, 0);
 });
 
+test('teachers only see, grade, and group students from their own groups', async () => {
+  const stranger = request.agent(server);
+  await stranger.post('/api/register').send({ name: 'Stranger Teacher', email: 'stranger@sdu.edu.kz', password }).expect(201);
+  // The previous test removed the student from the group: nobody sees or grades the work.
+  assert.equal((await teacher.get(`/api/checks?student_id=${studentId}`)).body.checks.length, 0);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 50 }).expect(404);
+  // The teacher adds the student back and regains access.
+  await teacher.post(`/api/groups/${groupId}/students`).send({ student_id: studentId }).expect(200);
+  assert.ok((await teacher.get(`/api/checks?student_id=${studentId}`)).body.checks.length > 0);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 75 }).expect(200);
+  // Another teacher can neither see, grade, nor take the student.
+  const strangerGroup = await stranger.post('/api/groups').send({ name: 'Other group' }).expect(201);
+  assert.equal((await stranger.get(`/api/checks?student_id=${studentId}`)).body.checks.length, 0);
+  assert.equal((await stranger.get('/api/checks')).body.checks.length, 0);
+  await stranger.post(`/api/checks/${checkId}/grade`).send({ grade: 10 }).expect(404);
+  await stranger.post(`/api/groups/${strangerGroup.body.id}/students`).send({ student_id: studentId }).expect(403);
+});
+
 test('concurrent submissions get sequential attempt numbers without losing writes', async () => {
   const analyses = await Promise.all([student.post('/api/ocr').send({ image_data: 'mock' }), student.post('/api/ocr').send({ image_data: 'mock' })]);
   const results = await Promise.all(analyses.map(result => student.post('/api/checks').send({ title: 'Concurrent', file_name: 'work.png', analysis_id: result.body.analysis_id }).expect(201)));

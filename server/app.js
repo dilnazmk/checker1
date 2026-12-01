@@ -152,7 +152,9 @@ export async function createApp({ db, env = process.env, analyze = data => analy
   app.post('/api/groups/:id/students', teacher, async (req, res) => {
     const group = await ownedGroup(req);
     const id = numericId(req.body?.student_id);
-    if (!(await db.one("SELECT id FROM students WHERE id = ? AND role = 'student'", [id]))) fail(404, 'Student not found.');
+    const row = await db.one("SELECT students.id, groups.teacher_id FROM students LEFT JOIN groups ON groups.id = students.group_id WHERE students.id = ? AND role = 'student'", [id]);
+    if (!row) fail(404, 'Student not found.');
+    if (row.teacher_id && String(row.teacher_id) !== String(req.user.id)) fail(403, 'This student is in another teacher\'s group.');
     await db.query('UPDATE students SET group_id = ? WHERE id = ?', [group.id, id]);
     res.json({ student_id: id, group_id: group.id });
   });
@@ -172,6 +174,10 @@ export async function createApp({ db, env = process.env, analyze = data => analy
     if (req.user.role === 'student' || req.query.student_id) {
       sql += ' AND checks.student_id = ?';
       params.push(req.user.role === 'student' ? req.user.id : numericId(req.query.student_id));
+    }
+    if (req.user.role === 'teacher') {
+      sql += ' AND students.group_id IN (SELECT id FROM groups WHERE teacher_id = ?)';
+      params.push(req.user.id);
     }
     res.json({ checks: await db.query(`${sql} ORDER BY checks.created_at DESC, checks.id DESC`, params) });
   });
@@ -203,7 +209,9 @@ export async function createApp({ db, env = process.env, analyze = data => analy
   app.post('/api/checks/:id/grade', teacher, async (req, res) => {
     const grade = req.body?.grade;
     if (!Number.isInteger(grade) || grade < 0 || grade > 100) fail(400, 'Enter a whole number between 0 and 100.');
-    const check = await db.one("UPDATE checks SET teacher_grade = ?, status = 'Graded' WHERE id = ? RETURNING id", [grade, numericId(req.params.id)]);
+    const check = await db.one(`UPDATE checks SET teacher_grade = ?, status = 'Graded' WHERE id = ?
+      AND student_id IN (SELECT students.id FROM students JOIN groups ON groups.id = students.group_id WHERE groups.teacher_id = ?)
+      RETURNING id`, [grade, numericId(req.params.id), req.user.id]);
     if (!check) fail(404, 'Submission was not found.');
     res.json({ check_id: check.id, teacher_grade: grade, status: 'Graded' });
   });
