@@ -6,7 +6,7 @@ import { createApp } from '../server/app.js';
 import { decodeImage, normalizeAnalysis } from '../server/analysis.js';
 import { hashToken } from '../server/auth.js';
 
-let db, app, student, teacher, other, studentId, groupId, checkId;
+let db, app, server, student, teacher, other, studentId, groupId, checkId;
 const password = 'test-password-123';
 before(async () => {
   db = await openDatabase({ url: null, filename: ':memory:' });
@@ -14,9 +14,14 @@ before(async () => {
     analyze: async () => ({ text: 'Example assignment text', score: 62, chunks: [{ text: 'Example', score: 62 }], word_count: 25, languages: ['eng'] }),
     mail: async () => {},
   });
-  student = request.agent(app); teacher = request.agent(app); other = request.agent(app);
+  server = app.listen(0);
+  student = request.agent(server); teacher = request.agent(server); other = request.agent(server);
 });
-after(async () => { await db.close(); });
+after(async () => {
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+  await db.close();
+});
 
 test('authentication, legacy password compatibility, and session cookies', async () => {
   await request(app).get('/api/health').expect(200, { status: 'ok' });
@@ -88,6 +93,24 @@ test('grading validates whole numbers and updates student history', async () => 
   assert.equal(check.teacher_grade, 0); assert.equal(check.status, 'Graded');
   await teacher.post(`/api/students/${studentId}/ungroup`).send({}).expect(200);
   assert.equal((await teacher.get(`/api/groups/${groupId}`)).body.students.length, 0);
+});
+
+test('teachers only see, grade, and group students from their own groups', async () => {
+  const stranger = request.agent(server);
+  await stranger.post('/api/register').send({ name: 'Stranger Teacher', email: 'stranger@sdu.edu.kz', password }).expect(201);
+  // The previous test removed the student from the group: nobody sees or grades the work.
+  assert.equal((await teacher.get(`/api/checks?student_id=${studentId}`)).body.checks.length, 0);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 50 }).expect(404);
+  // The teacher adds the student back and regains access.
+  await teacher.post(`/api/groups/${groupId}/students`).send({ student_id: studentId }).expect(200);
+  assert.ok((await teacher.get(`/api/checks?student_id=${studentId}`)).body.checks.length > 0);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 75 }).expect(200);
+  // Another teacher can neither see, grade, nor take the student.
+  const strangerGroup = await stranger.post('/api/groups').send({ name: 'Other group' }).expect(201);
+  assert.equal((await stranger.get(`/api/checks?student_id=${studentId}`)).body.checks.length, 0);
+  assert.equal((await stranger.get('/api/checks')).body.checks.length, 0);
+  await stranger.post(`/api/checks/${checkId}/grade`).send({ grade: 10 }).expect(404);
+  await stranger.post(`/api/groups/${strangerGroup.body.id}/students`).send({ student_id: studentId }).expect(403);
 });
 
 test('concurrent submissions get sequential attempt numbers without losing writes', async () => {
