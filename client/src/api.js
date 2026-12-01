@@ -1,9 +1,9 @@
-export async function api(path, body) {
+export async function api(path, body, method = body !== undefined ? 'POST' : 'GET') {
   let response;
   try {
     response = await fetch(`/api${path}`, {
-      credentials: 'same-origin',
-      ...(body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      credentials: 'same-origin', method,
+      ...(body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
     });
   } catch { throw new Error('Cannot reach the server. Check your connection and try again.'); }
   if (response.status === 204) return {};
