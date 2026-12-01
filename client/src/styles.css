@@ -623,3 +623,4 @@ button:disabled { cursor: wait; opacity: .6; }
   .site-nav { margin-left: 0; }
   .topbar { height: auto; min-height: 84px; padding: 12px 0; gap: 8px; }
 }
+.new-grade-note { margin: 0 0 16px; font-weight: 600; }

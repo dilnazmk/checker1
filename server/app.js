@@ -176,7 +176,7 @@ export async function createApp({ db, env = process.env, analyze = data => analy
   });
   app.get('/api/checks', requireUser(), async (req, res) => {
     let sql = `SELECT checks.id, checks.student_id, checks.title, checks.attempt_number, checks.file_name, checks.score,
-      checks.feedback, checks.teacher_grade, checks.status, checks.created_at, students.name, students.email
+      checks.feedback, checks.teacher_grade, checks.grade_seen_at, checks.status, checks.created_at, students.name, students.email
       FROM checks JOIN students ON students.id = checks.student_id WHERE students.role = 'student'`;
     const params = [];
     if (req.user.role === 'student' || req.query.student_id) {
@@ -214,10 +214,14 @@ export async function createApp({ db, env = process.env, analyze = data => analy
     });
     res.status(201).json({ ...check, check_id: check.id });
   }));
+  app.post('/api/checks/seen', student, async (req, res) => {
+    await db.query("UPDATE checks SET grade_seen_at = ? WHERE student_id = ? AND status = 'Graded' AND grade_seen_at IS NULL", [now(), req.user.id]);
+    res.sendStatus(204);
+  });
   app.post('/api/checks/:id/grade', teacher, async (req, res) => {
     const grade = req.body?.grade;
     if (!Number.isInteger(grade) || grade < 0 || grade > 100) fail(400, 'Enter a whole number between 0 and 100.');
-    const check = await db.one(`UPDATE checks SET teacher_grade = ?, status = 'Graded' WHERE id = ?
+    const check = await db.one(`UPDATE checks SET teacher_grade = ?, status = 'Graded', grade_seen_at = NULL WHERE id = ?
       AND student_id IN (SELECT students.id FROM students JOIN groups ON groups.id = students.group_id WHERE groups.teacher_id = ?)
       RETURNING id`, [grade, numericId(req.params.id), req.user.id]);
     if (!check) fail(404, 'Submission was not found.');
