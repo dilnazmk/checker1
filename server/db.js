@@ -70,6 +70,7 @@ export async function openDatabase({ url = process.env.DATABASE_URL, filename = 
     ['checks', 'title', "TEXT NOT NULL DEFAULT ''"],
     ['checks', 'attempt_number', 'INTEGER NOT NULL DEFAULT 1'],
     ['checks', 'teacher_grade', 'INTEGER'],
+    ['checks', 'grade_seen_at', 'TEXT'],
     ['checks', 'status', "TEXT NOT NULL DEFAULT 'Checked'"],
   ]) {
     if (pool) await db.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);

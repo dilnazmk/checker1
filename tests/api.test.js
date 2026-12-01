@@ -125,7 +125,17 @@ test('teachers delete only their own groups and the students become ungrouped', 
   assert.equal((await teacher.get('/api/groups')).body.groups.some(group => group.id === temporary.body.id), false);
   assert.equal((await student.get('/api/me')).body.user.group_id, null);
 });
-
+test('students see a new grade until they open their assignments', async () => {
+  const findCheck = async () => (await student.get('/api/checks')).body.checks.find(check => check.id === checkId);
+  await teacher.post(`/api/groups/${groupId}/students`).send({ student_id: studentId }).expect(200);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 70 }).expect(200);
+  assert.equal((await findCheck()).grade_seen_at, null);
+  await teacher.post('/api/checks/seen').send({}).expect(403);
+  await student.post('/api/checks/seen').send({}).expect(204);
+  assert.ok((await findCheck()).grade_seen_at);
+  await teacher.post(`/api/checks/${checkId}/grade`).send({ grade: 75 }).expect(200);
+  assert.equal((await findCheck()).grade_seen_at, null);
+});
 test('concurrent submissions get sequential attempt numbers without losing writes', async () => {
   const analyses = await Promise.all([student.post('/api/ocr').send({ image_data: 'mock' }), student.post('/api/ocr').send({ image_data: 'mock' })]);
   const results = await Promise.all(analyses.map(result => student.post('/api/checks').send({ title: 'Concurrent', file_name: 'work.png', analysis_id: result.body.analysis_id }).expect(201)));
