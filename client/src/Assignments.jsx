@@ -15,9 +15,17 @@ export default function Assignments() {
   const [result, setResult] = useState(null);
   const [saved, setSaved] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [newGrades, setNewGrades] = useState([]);
   const input = useRef(null);
-  async function reload() { const data = await api('/checks'); setChecks(data.checks); setLoaded(true); }
-  useEffect(() => { reload().catch(error => setError(error.message)); }, []);
+  async function reload() { const data = await api('/checks'); setChecks(data.checks); setLoaded(true); return data; }
+  useEffect(() => {
+    reload()
+      .then(async data => {
+        const fresh = data.checks.filter(check => check.status === 'Graded' && !check.grade_seen_at).map(check => check.id);
+        if (fresh.length) { setNewGrades(fresh); await api('/checks/seen', {}); }
+      })
+      .catch(error => setError(error.message));
+  }, []);
   useEffect(() => {
     if (!file) { setPreview(''); return; }
     const url = URL.createObjectURL(file); setPreview(url);
@@ -56,8 +64,8 @@ export default function Assignments() {
   }
   const feedback = result ? feedbackFor(result.score, result.chunks) : null;
   return <main><section className="intro"><div><p className="eyebrow">Assignment checker / 01</p><h1>Check your<br /><em>practical assignment.</em></h1></div><p className="intro-copy">Upload each attempt, see your check result, and track the grade your teacher assigns.</p></section>
-    <ErrorMessage error={error} />
-    <section className="attempts-section"><div className="card-topline"><span className="section-label">Your assignments</span><span className="count-label">{loaded ? `${checks.length} attempts` : 'Loading…'}</span></div><div className="attempts-grid"><div className="dashboard-card attempt-card new-attempt-card"><button className="new-attempt-toggle" onClick={() => setOpen(!open)} aria-expanded={open}><span>+</span> New attempt</button></div>{checks.map(check => <AttemptCard key={check.id} check={check} />)}{loaded && !checks.length && <p className="empty-note">You have not submitted any attempts yet.</p>}</div></section>
+    <ErrorMessage error={error} />{newGrades.length > 0 && <p className="new-grade-note" role="status">You have {newGrades.length} new {newGrades.length === 1 ? 'grade' : 'grades'} from your teacher.</p>}
+    <section className="attempts-section"><div className="card-topline"><span className="section-label">Your assignments</span><span className="count-label">{loaded ? `${checks.length} attempts` : 'Loading…'}</span></div><div className="attempts-grid"><div className="dashboard-card attempt-card new-attempt-card"><button className="new-attempt-toggle" onClick={() => setOpen(!open)} aria-expanded={open}><span>+</span> New attempt</button></div>{checks.map(check => <AttemptCard key={check.id} check={check} isNew={newGrades.includes(check.id)} />)}{loaded && !checks.length && <p className="empty-note">You have not submitted any attempts yet.</p>}</div></section>
     {open && <section className="workspace" aria-label="Assignment checker"><form className="upload-panel" onSubmit={submit}><div className="panel-heading"><div><p className="section-label">New attempt</p><h2>Submit your practical work</h2></div><span className="step-count">01 / 01</span></div>
       <div className="assignment-title-field"><label htmlFor="title">Assignment / practical work title</label><input id="title" required maxLength="250" value={title} onChange={event => setTitle(event.target.value)} disabled={busy || !!result} placeholder="e.g. Practical Work #1 – HTML Basics" /></div>
       <label className={`drop-zone ${dragging ? 'dragging' : ''} ${file ? 'has-file' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]); }}>
