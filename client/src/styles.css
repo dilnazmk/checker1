@@ -396,6 +396,113 @@ h2 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.3px; }
 .back-link:hover { color: var(--ink); }
 
 /* ---------- Teacher dashboard / groups ---------- */
+.teacher-workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.teacher-workspace-tabs button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.teacher-workspace-tabs button:hover {
+  border-color: var(--accent-bright);
+  color: var(--ink);
+}
+.teacher-workspace-tabs button.active {
+  border-color: var(--accent-bright);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.review-prototype-notice {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.review-queue-toolbar {
+  display: grid;
+  grid-template-columns: minmax(160px, .9fr) minmax(220px, 1.3fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.review-queue-toolbar label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.review-queue-toolbar select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--ink);
+  color-scheme: dark;
+  font-size: 14px;
+}
+.review-queue-toolbar select:focus-visible {
+  border-color: var(--gold);
+}
+.review-queue-count {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  white-space: nowrap;
+}
+.review-queue-count strong {
+  color: var(--gold);
+  font-size: 20px;
+}
+.review-queue-count span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .review-queue-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .review-queue-toolbar {
+    grid-template-columns: 1fr;
+    padding: 13px;
+  }
+  .review-queue-count {
+    justify-content: center;
+  }
+}
+
 .dashboard-heading { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 24px; }
 .dashboard-subtitle { color: var(--muted); font-size: 14px; max-width: 460px; }
 .classroom-stats { display: flex; gap: 22px; }
@@ -604,6 +711,7 @@ body.teacher-shell .avatar { border-color: var(--gold); }
 body.teacher-shell .status-dot { background: var(--gold); box-shadow: 0 0 0 4px rgba(199, 164, 94, .18); }
 
 .empty-note { color: var(--muted-soft); font-size: 13px; padding: 20px 0; }
+.empty-note.dashboard-card { padding: 20px 26px; }
 
 /* React pages: shared layout and accessible controls. */
 button:disabled { cursor: wait; opacity: .6; }
