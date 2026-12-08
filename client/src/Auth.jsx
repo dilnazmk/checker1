@@ -26,7 +26,7 @@ export default function Auth({ user, onLogin }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  return <main className="auth-page"><div className="auth-intro"><p className="eyebrow">Assignment checker / SDU</p><h1>{forgot || reset ? 'A fresh' : 'Your work.'}<br /><em>{forgot || reset ? 'start.' : 'Your progress.'}</em></h1><p className="page-lede">{forgot ? 'Enter your SDU email to receive a password reset link.' : reset ? 'Choose a new password for your account.' : 'Check practical assignments, review feedback, and keep track of your grades.'}</p></div>
+  return <main className="auth-page"><div className="auth-intro"><p className="eyebrow">CheckMate / SDU</p><h1>{forgot || reset ? 'A fresh' : 'Your work.'}<br /><em>{forgot || reset ? 'start.' : 'Your progress.'}</em></h1><p className="page-lede">{forgot ? 'Enter your SDU email to receive a password reset link.' : reset ? 'Choose a new password for your account.' : 'Check practical assignments, review feedback, and keep track of your grades.'}</p></div>
     <section className="auth-card">
       {!forgot && !reset && <div className="auth-tabs"><Link className={`auth-tab ${!signup ? 'active' : ''}`} to="/auth">Log in</Link><Link className={`auth-tab ${signup ? 'active' : ''}`} to="/register">Sign up</Link></div>}
       {result ? <div role="status"><p>{result.message}</p>{result.development_reset_url && <p><a href={result.development_reset_url}>Open development reset link ↗</a></p>}<Link to="/auth">Back to log in</Link></div> : <form onSubmit={submit}>

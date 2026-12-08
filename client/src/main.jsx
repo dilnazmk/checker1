@@ -8,6 +8,7 @@ import Profile from './Profile';
 import { Teacher, TeacherStudent } from './Teacher';
 import { ErrorMessage, initials } from './components';
 import './styles.css';
+import TeacherAssignments from './TeacherAssignments';
 
 function LegacyRoute() {
   const { pathname, search } = useLocation();
@@ -39,9 +40,9 @@ function App() {
   if (loading) return <div className="app-shell"><p className="page-main" role="status">Loading your workspace…</p></div>;
   const teacher = user?.role === 'teacher';
   const guard = (role, content) => !user ? <Navigate to="/auth" replace /> : user.role !== role ? <Navigate to={teacher ? '/teacher' : '/'} replace /> : content;
-  return <div className="app-shell page-shell"><header className="topbar">{user ? <><nav className="site-nav" aria-label="Main navigation"><NavLink to={teacher ? '/teacher' : '/'} end>{teacher ? 'Students' : 'Assignments'}</NavLink><NavLink to={teacher ? '/teacher/profile' : '/profile'}>Profile</NavLink></nav><div className="header-meta"><span className="status-dot" /><span>{teacher ? 'Teacher' : 'Student'}</span><button className="register-link logout-button" onClick={logout} disabled={busy}>Log out ↗</button><Link className="avatar" to={teacher ? '/teacher/profile' : '/profile'} aria-label="Open profile">{initials(user.name)}</Link></div></> : <Link className="brand" to="/auth">Assignment Checker</Link>}</header>
+  return <div className="app-shell page-shell"><header className="topbar">{user ? <><nav className="site-nav" aria-label="Main navigation"><NavLink to={teacher ? '/teacher' : '/'} end>{teacher ? 'Students' : 'Assignments'}</NavLink>{teacher && <NavLink to="/teacher/assignments">Assignments</NavLink>}<NavLink to={teacher ? '/teacher/profile' : '/profile'}>Profile</NavLink></nav><div className="header-meta"><span className="status-dot" /><span>{teacher ? 'Teacher' : 'Student'}</span><button className="register-link logout-button" onClick={logout} disabled={busy}>Log out ↗</button><Link className="avatar" to={teacher ? '/teacher/profile' : '/profile'} aria-label="Open profile">{initials(user.name)}</Link></div></> : <Link className="brand" to="/auth">CheckMate</Link>}</header>
     <ErrorMessage error={error} />{error && !user && <button className="text-button" onClick={load}>Retry connection</button>}
-    <Routes><Route path="/" element={guard('student', <Assignments />)} /><Route path="/profile" element={!user ? <Navigate to="/auth" replace /> : teacher ? <Navigate to="/teacher/profile" replace /> : <Profile user={user} />} /><Route path="/teacher" element={guard('teacher', <Teacher />)} /><Route path="/teacher/profile" element={guard('teacher', user && <Profile user={user} />)} /><Route path="/teacher/students/:id" element={guard('teacher', <TeacherStudent />)} />{['/auth', '/register', '/forgot', '/reset'].map(path => <Route key={path} path={path} element={<Auth key={location.pathname} user={user} onLogin={setUser} />} />)}<Route path="*" element={<LegacyRoute />} /></Routes>
+    <Routes><Route path="/" element={guard('student', <Assignments />)} /><Route path="/profile" element={!user ? <Navigate to="/auth" replace /> : teacher ? <Navigate to="/teacher/profile" replace /> : <Profile user={user} />} /><Route path="/teacher" element={guard('teacher', <Teacher />)} /><Route path="/teacher/assignments" element={guard('teacher', <TeacherAssignments />)} /><Route path="/teacher/profile" element={guard('teacher', user && <Profile user={user} />)} /><Route path="/teacher/students/:id" element={guard('teacher', <TeacherStudent />)} />{['/auth', '/register', '/forgot', '/reset'].map(path => <Route key={path} path={path} element={<Auth key={location.pathname} user={user} onLogin={setUser} />} />)}<Route path="*" element={<LegacyRoute />} /></Routes>
     <footer><span>© 2026</span><span>Academic assignment checker</span><span>{teacher ? 'Teacher workspace' : 'SDU'}</span></footer>
   </div>;
 }

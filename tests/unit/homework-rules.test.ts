@@ -13,6 +13,10 @@ import {
   studentCanSeeAssignment,
   teacherOwnsGroup,
 } from '../../shared/homework-rules.ts';
+import {
+  AssignmentActionInputSchema,
+  AssignmentCreateInputSchema,
+} from '../../shared/assignment-contracts.ts';
 
 const now = new Date('2026-12-08T06:00:00.000Z');
 const deadline = '2026-12-08T07:00:00.000Z';
@@ -87,6 +91,28 @@ describe('homework access and submission rules', () => {
 });
 
 describe('homework contracts', () => {
+  it('allows rubric-free drafts and only accepts a 100-point publication rubric', () => {
+    const assignment = {
+      title: 'Lab work',
+      description: 'Complete the practical task.',
+      deadline,
+      maxAttempts: 3,
+      groupId: 7,
+    };
+    expect(AssignmentCreateInputSchema.parse(assignment).criteria).toEqual([]);
+    expect(() => AssignmentCreateInputSchema.parse({ ...assignment, publish: true })).toThrow();
+    expect(() => AssignmentActionInputSchema.parse({
+      action: 'publish',
+      ...assignment,
+      criteria: [{ title: 'Correctness', description: null, maxPoints: 99, position: 0 }],
+    })).toThrow(/100 points/);
+    expect(AssignmentActionInputSchema.parse({
+      action: 'publish',
+      ...assignment,
+      criteria: [{ title: 'Correctness', description: null, maxPoints: 100, position: 0 }],
+    }).action).toBe('publish');
+  });
+
   it('requires an owned-group reference, a future-ready deadline, and rubric criteria', () => {
     const valid = {
       title: 'Lab work',
@@ -96,7 +122,7 @@ describe('homework contracts', () => {
       criteria: [{
         title: 'Correctness',
         description: 'Results match the requirements.',
-        maxPoints: 10,
+        maxPoints: 100,
         position: 0,
       }],
     };
@@ -104,7 +130,14 @@ describe('homework contracts', () => {
     expect(() => CreateAssignmentSchema.parse({ ...valid, criteria: [] })).toThrow();
     expect(() => CreateAssignmentSchema.parse({
       ...valid,
-      criteria: [valid.criteria[0], { ...valid.criteria[0], position: 0 }],
+      criteria: [{ ...valid.criteria[0], maxPoints: 99 }],
+    })).toThrow(/100 points/);
+    expect(() => CreateAssignmentSchema.parse({
+      ...valid,
+      criteria: [
+        { ...valid.criteria[0], maxPoints: 50 },
+        { ...valid.criteria[0], maxPoints: 50, position: 0 },
+      ],
     })).toThrow();
   });
 
