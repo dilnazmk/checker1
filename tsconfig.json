@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -14,6 +15,8 @@
   "include": [
     "shared/**/*.ts",
     "worker/**/*.ts",
+    "client/src/**/*.ts",
+    "client/src/**/*.tsx",
     "tests/unit/**/*.ts",
     "vitest.config.ts"
   ]
