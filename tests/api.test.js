@@ -10,7 +10,7 @@ let db, app, server, student, teacher, other, studentId, groupId, checkId;
 const password = 'test-password-123';
 before(async () => {
   db = await openDatabase({ url: null, filename: ':memory:' });
-  app = await createApp({ db, env: { APP_ORIGIN: 'http://localhost:5173' }, limit: false,
+  app = await createApp({ db, env: { APP_ORIGIN: 'http://localhost:5173', APP_ENV: 'development' }, limit: false,
     analyze: async () => ({ text: 'Example assignment text', score: 62, chunks: [{ text: 'Example', score: 62 }], word_count: 25, languages: ['eng'] }),
     mail: async () => {},
   });
@@ -148,6 +148,8 @@ test('password reset expiry, single use, old session revocation, and logout', as
 });
 
 test('request validation, source protection, and OCR validation', async () => {
+  await request(app).post('/api/login').set('Origin', 'http://127.0.0.1:5173')
+    .send({ email: '123@sdu.edu.kz', password: 'incorrect' }).expect(401);
   await request(app).post('/api/login').set('Origin', 'https://evil.example').send({ email: '123@sdu.edu.kz', password }).expect(403);
   await request(app).post('/api/login').set('Content-Type', 'application/json').send('{').expect(400);
   await request(app).get('/api/unknown').expect(404);

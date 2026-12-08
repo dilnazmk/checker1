@@ -35,8 +35,20 @@ export async function createApp({ db, env = process.env, analyze = data => analy
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin) {
-      const allowed = env.APP_ORIGIN ? new URL(env.APP_ORIGIN).origin : `${req.protocol}://${req.get('host')}`;
-      if (req.headers.origin !== allowed) return res.status(403).json({ error: 'Request origin is not allowed.' });
+      const allowed = env.APP_ORIGIN ? new URL(env.APP_ORIGIN) : new URL(`${req.protocol}://${req.get('host')}`);
+      const allowedOrigins = [allowed.origin];
+      if (env.APP_ENV === 'development' || env.NODE_ENV === 'development') {
+        if (allowed.hostname === 'localhost') {
+          const loopback = new URL(allowed);
+          loopback.hostname = '127.0.0.1';
+          allowedOrigins.push(loopback.origin);
+        } else if (allowed.hostname === '127.0.0.1') {
+          const localhost = new URL(allowed);
+          localhost.hostname = 'localhost';
+          allowedOrigins.push(localhost.origin);
+        }
+      }
+      if (!allowedOrigins.includes(req.headers.origin)) return res.status(403).json({ error: 'Request origin is not allowed.' });
     }
     next();
   });
