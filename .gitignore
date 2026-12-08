@@ -10,3 +10,4 @@ coverage/
 # Local data and OS files
 *.db
 .DS_Store
+.neon
