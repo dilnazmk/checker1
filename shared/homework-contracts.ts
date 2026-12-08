@@ -13,17 +13,22 @@ export const SUPPORTED_HOMEWORK_IMAGE_TYPES = [
   'image/heic',
   'image/heif',
 ] as const;
+export const RUBRIC_TOTAL_POINTS = 100;
 
 export const GroupIdSchema = uuidSchema;
 
 export const RubricCriterionInputSchema = z.object({
   title: nonEmptyTextSchema.max(200),
   description: z.string().trim().max(4000).nullable(),
-  maxPoints: z.number().positive(),
+  maxPoints: z.number().int().positive().max(RUBRIC_TOTAL_POINTS),
   position: z.number().int().nonnegative(),
 }).strict();
 
 export type RubricCriterionInput = z.infer<typeof RubricCriterionInputSchema>;
+
+export function rubricPointsTotal(criteria: readonly RubricCriterionInput[]): number {
+  return criteria.reduce((total, criterion) => total + criterion.maxPoints, 0);
+}
 
 export const CreateAssignmentSchema = z.object({
   title: nonEmptyTextSchema.max(200),
@@ -40,6 +45,13 @@ export const CreateAssignmentSchema = z.object({
       code: 'custom',
       path: ['criteria'],
       message: 'Rubric criterion positions must be unique.',
+    });
+  }
+  if (rubricPointsTotal(criteria) !== RUBRIC_TOTAL_POINTS) {
+    context.addIssue({
+      code: 'custom',
+      path: ['criteria'],
+      message: `Rubric criteria must total exactly ${RUBRIC_TOTAL_POINTS} points.`,
     });
   }
 });

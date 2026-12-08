@@ -13,6 +13,7 @@ test('student submits, teacher groups and grades, student sees grade and resets 
   await page.getByLabel('Password', { exact: true }).fill('test-password-123');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: /practical assignment/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Published assignments' })).toBeVisible();
   await page.getByRole('button', { name: 'New attempt' }).click();
   await page.getByLabel('Assignment / practical work title').fill('Practical One');
   await page.getByLabel('Assignment image').setInputFiles({ name: 'work.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64') });
@@ -44,10 +45,35 @@ test('student submits, teacher groups and grades, student sees grade and resets 
   await teacher.getByRole('spinbutton', { name: /Grade for Practical One/ }).fill('88');
   await teacher.getByRole('button', { name: 'Save grade' }).click();
   await expect(teacher.getByText('88/100')).toBeVisible();
+  await teacher.getByRole('link', { name: 'Assignments', exact: true }).click();
+  await teacher.getByRole('button', { name: 'New assignment' }).click();
+  await teacher.getByLabel('Assignment title').fill('Published Lab');
+  await teacher.getByLabel('Instructions').fill('Complete the practical task.');
+  const assignmentDeadline = new Date(Date.now() + 86400000);
+  const localAssignmentDeadline = new Date(assignmentDeadline.getTime() - assignmentDeadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await teacher.getByLabel('Deadline').fill(localAssignmentDeadline);
+  await teacher.getByLabel('Maximum attempts').fill('1');
+  await teacher.getByLabel('Target group').selectOption({ label: 'Group A' });
+  await teacher.getByRole('button', { name: 'Add criterion' }).click();
+  await teacher.getByLabel('Criterion title 1').fill('Correctness');
+  await teacher.getByLabel('Points for criterion 1').fill('100');
+  await teacher.getByRole('button', { name: 'Publish' }).click();
+  await expect(teacher.getByText('Published', { exact: true })).toBeVisible();
   await teacher.getByRole('link', { name: 'Profile', exact: true }).click();
   await expect(teacher.getByText('Your groups', { exact: true })).toBeVisible();
   await teacherContext.close();
 
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Published Lab' })).toBeVisible();
+  await expect(page.getByText('Correctness')).toBeVisible();
+  await expect(page.getByText('0 of 1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Start attempt' }).click();
+  await expect(page.getByText('Attempt 1 of 1')).toBeVisible();
+  await page.getByLabel('Assignment image').setInputFiles({ name: 'published-work.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64') });
+  await page.getByRole('button', { name: 'Check my assignment' }).click();
+  await expect(page.getByText('Saved to your assignments.')).toBeVisible();
+  await expect(page.getByText('1 of 1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Attempt limit reached' })).toBeDisabled();
   await page.goto('/profile.html');
   await expect(page.getByRole('cell', { name: '88/100', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Log out' }).click();
@@ -79,4 +105,56 @@ test('auth mobile layout, validation, and protected routes', async ({ page }) =>
   await expect(page.getByRole('alert')).toContainText('SDU');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/auth-mobile.png', fullPage: true });
+});
+
+test('teacher manages drafts and publishes only a 100-point rubric', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/register');
+  await page.getByLabel('Full name').fill('Assignment Teacher');
+  await page.getByLabel('Email', { exact: true }).fill('assignmentteacher@sdu.edu.kz');
+  await page.getByLabel('Password', { exact: true }).fill('test-password-123');
+  await page.getByRole('button', { name: 'Create account' }).click();
+
+  await page.getByRole('textbox', { name: 'New group name' }).fill('Assignment Group');
+  await page.getByRole('button', { name: 'Create group' }).click();
+  await page.getByRole('link', { name: 'Assignments', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your assignments' })).toBeVisible();
+  await page.getByRole('button', { name: 'New assignment' }).click();
+  await page.getByLabel('Assignment title').fill('Draft Lab');
+  await page.getByLabel('Instructions').fill('Complete the first practical exercise.');
+  const futureDeadline = new Date(Date.now() + 86400000);
+  const localDeadline = new Date(futureDeadline.getTime() - futureDeadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await page.getByLabel('Deadline').fill(localDeadline);
+  await page.getByLabel('Maximum attempts').fill('2');
+  await page.getByLabel('Target group').selectOption({ label: 'Assignment Group' });
+  await page.getByRole('button', { name: 'Save draft' }).click();
+
+  const assignment = page.locator('.assignment-management-card').filter({ hasText: 'Draft Lab' });
+  await expect(assignment.getByText('Draft', { exact: true })).toBeVisible();
+  await assignment.getByRole('button', { name: 'Archive' }).click();
+  await expect(assignment.getByText('Archived', { exact: true })).toBeVisible();
+  await assignment.getByRole('button', { name: 'Reopen as draft' }).click();
+  const reopenedDeadline = new Date(Date.now() + 172800000);
+  const localReopenedDeadline = new Date(reopenedDeadline.getTime() - reopenedDeadline.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await page.getByLabel('New deadline').fill(localReopenedDeadline);
+  await assignment.getByRole('button', { name: 'Reopen as draft' }).click();
+  await expect(assignment.getByText('Draft', { exact: true })).toBeVisible();
+
+  await assignment.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Add criterion' }).click();
+  await page.getByLabel('Criterion title 1').fill('Correctness');
+  await page.getByLabel('Points for criterion 1').fill('80');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('alert')).toContainText('exactly 100 points');
+  await page.getByRole('button', { name: 'Add criterion' }).click();
+  await page.getByLabel('Criterion title 2').fill('Evidence');
+  await page.getByLabel('Points for criterion 2').fill('20');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(assignment.getByText('Published', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
 });

@@ -56,18 +56,18 @@ and are sent by SMTP in production (shown locally in development).
 | **Actor** | Teacher |
 | **Preconditions** | Teacher is authenticated; at least one group exists |
 | **Trigger** | Teacher clicks **New assignment** |
-| **Postconditions** | Assignment with ≥1 criterion is stored with status `Published`; students of the selected groups see it |
+| **Postconditions** | Assignment with ≥1 criterion totalling 100 points is stored with status `Published`; students in the selected group see it |
 
 **Main success scenario**
 1. Teacher opens *Assignments → New assignment*.
-2. Enters title, description, deadline, maximum attempts (default 3) and target groups.
+2. Enters title, description, deadline, maximum attempts (default 3) and one target group.
 3. Adds rubric criteria: name, description, weight (points). The UI shows the running total.
 4. Clicks **Publish**. Client validates the form with a Zod schema.
 5. `POST /api/v1/assignments` persists the assignment and criteria in one transaction.
-6. System returns `201 Created`; the assignment appears in the students' lists.
+6. System returns `201 Created`; the assignment appears in the selected group's student list.
 
 **Alternative / error flows**
-- 4a. Criteria weights do not sum to the maximum score → inline error, publish blocked.
+- 4a. Criterion points do not total exactly 100 → inline error, publish blocked.
 - 4b. Deadline in the past → inline error "Deadline must be in the future".
 - 5a. Database error → `500` with an error ID; form data kept in the Zustand store so nothing is lost; *Retry* button shown.
 - 3a. Teacher clicks **Save draft** → assignment stored with status `Draft`, invisible to students.
@@ -300,6 +300,8 @@ current flows are the foundation for the v1 use cases above:
 | Student explicitly saves the analysis as a check | `POST /api/checks` (`analysis_id`, `title`, `file_name`) | Student explicitly submits an attempt for an assignment (nothing is persisted without the student's action) |
 | Student history and grades | `GET /api/checks` | Attempt history with per-criterion feedback |
 | Teacher groups (owner-only changes, 403 otherwise), roster, grading | `/api/groups…`, `/api/students…`, `POST /api/checks/:id/grade` | UC-4 review queue + UC-5 analytics |
+| Teacher assignment drafts and rubric management; publication requires one owned group and criteria totaling exactly 100 points | `GET/POST /api/assignments`, `GET/PATCH /api/assignments/:id` | Assignment-linked attempts and review workflow |
+| Student list of published assignments, including rubric criteria, for their current group | `GET /api/assignments` | Assignment detail and attempt submission |
 
 Current analysis lifecycle (to be replaced by the `Attempt` state machine):
 
@@ -320,7 +322,7 @@ never produces duplicate rows.
 | Tailwind CSS breakpoints | Hand-written `styles.css` (responsive, tested on mobile in Playwright) | Tailwind added alongside, Week 4 |
 | Zustand client state | Component state + `client/src/api.js` wrapper | Zustand stores, Week 4 |
 | ORM | Hand-written SQL adapter (`server/db.js`) for SQLite/PostgreSQL | Prisma introspection of existing tables + migrations, Week 6 |
-| Coverage ≥ 80 % | 7 API tests (Supertest) + 2 Playwright workflows, no coverage report | Vitest with coverage threshold, Week 5 |
+| Coverage ≥ 80 % | 10 API tests + 37 unit tests + 4 Playwright workflows; coverage report excludes server JavaScript | Vitest with coverage threshold, Week 5 |
 | Background AI worker | AI runs inside the request (up to 60 s) | pg-boss worker, Weeks 10–11 |
 
 ### Teacher review UI prototype
@@ -341,10 +343,14 @@ actions.
 
 ## 11. Homework module implementation blueprint
 
-This section records the requested implementation target. The current coding
-scaffold adds shared validation contracts and pure access/status rules only.
-Prisma models, migrations, persistent endpoints, upload storage, and assignment
-screens are not implemented until a PostgreSQL development database is configured.
+This section records the requested implementation target. Stages 2–4 add assignment
+draft CRUD, rubric criteria, rubric-gated publishing, and assignment-linked student
+submissions under the legacy `/api` routes, using the current database adapter and
+`checker_*` tables. Publishing requires at least one criterion totaling exactly 100
+points. Assignment submissions enforce current group membership, deadline and
+maximum attempts transactionally, while preserving the one-time analysis save.
+Prisma migrations, worker-backed attempt states, private upload storage and the v1
+review workflow remain future work.
 
 ### Product decisions
 

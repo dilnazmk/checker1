@@ -63,12 +63,22 @@ export async function openDatabase({ url = process.env.DATABASE_URL, filename = 
       status TEXT NOT NULL DEFAULT 'Checked', created_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, student_id ${fk} NOT NULL REFERENCES students(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, student_id ${fk} NOT NULL REFERENCES students(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS checker_assignments (id ${id}, teacher_id ${fk} NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, description TEXT NOT NULL, deadline TEXT NOT NULL, max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts > 0),
+      status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Published', 'Closed', 'Archived')),
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS checker_assignment_groups (assignment_id ${fk} NOT NULL REFERENCES checker_assignments(id) ON DELETE CASCADE,
+      group_id ${fk} NOT NULL REFERENCES groups(id) ON DELETE RESTRICT, PRIMARY KEY (assignment_id, group_id))`,
+    `CREATE TABLE IF NOT EXISTS checker_assignment_criteria (id ${id}, assignment_id ${fk} NOT NULL REFERENCES checker_assignments(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, description TEXT, max_points INTEGER NOT NULL CHECK (max_points > 0 AND max_points <= 100),
+      position INTEGER NOT NULL CHECK (position >= 0), UNIQUE (assignment_id, position))`,
   ]) await db.query(sql);
   for (const [table, column, type] of [
     ['students', 'role', "TEXT NOT NULL DEFAULT 'student'"],
     ['students', 'group_id', `${fk} REFERENCES groups(id) ON DELETE SET NULL`],
     ['checks', 'title', "TEXT NOT NULL DEFAULT ''"],
     ['checks', 'attempt_number', 'INTEGER NOT NULL DEFAULT 1'],
+    ['checks', 'assignment_id', `${fk} REFERENCES checker_assignments(id) ON DELETE RESTRICT`],
     ['checks', 'teacher_grade', 'INTEGER'],
     ['checks', 'status', "TEXT NOT NULL DEFAULT 'Checked'"],
   ]) {
@@ -78,6 +88,11 @@ export async function openDatabase({ url = process.env.DATABASE_URL, filename = 
     }
   }
   await db.query('CREATE UNIQUE INDEX IF NOT EXISTS students_email_lower_idx ON students (LOWER(email))');
+  await db.query('CREATE INDEX IF NOT EXISTS checker_assignments_teacher_created_idx ON checker_assignments (teacher_id, created_at)');
+  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS checker_assignment_groups_assignment_idx ON checker_assignment_groups (assignment_id)');
+  await db.query('CREATE INDEX IF NOT EXISTS checker_assignment_groups_group_idx ON checker_assignment_groups (group_id)');
+  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS checks_assignment_attempt_unique_idx ON checks (student_id, assignment_id, attempt_number) WHERE assignment_id IS NOT NULL');
+  await db.query('CREATE INDEX IF NOT EXISTS checks_assignment_student_idx ON checks (assignment_id, student_id)');
   db.close = async () => pool ? pool.end() : sqlite.close();
   return db;
 }
