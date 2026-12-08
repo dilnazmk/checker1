@@ -5,7 +5,7 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['shared/**/*.ts', 'worker/**/*.ts'],
+      include: ['client/src/**/*.ts', 'shared/**/*.ts', 'worker/**/*.ts'],
       exclude: ['**/*.test.ts'],
       thresholds: {
         statements: 80,

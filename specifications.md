@@ -322,3 +322,149 @@ never produces duplicate rows.
 | ORM | Hand-written SQL adapter (`server/db.js`) for SQLite/PostgreSQL | Prisma introspection of existing tables + migrations, Week 6 |
 | Coverage ≥ 80 % | 7 API tests (Supertest) + 2 Playwright workflows, no coverage report | Vitest with coverage threshold, Week 5 |
 | Background AI worker | AI runs inside the request (up to 60 s) | pg-boss worker, Weeks 10–11 |
+
+### Teacher review UI prototype
+
+The current teacher workspace includes a review-queue UI prototype with group,
+assignment and status filters; a split review view; attempt comparison; an
+experimental AI-signal disclaimer; and a progress summary. The existing v0.5
+database does not retain uploaded image data on saved checks, rubric assessments,
+evidence-to-comment links, or status-transition events. Where those values are
+unavailable, the UI says so instead of synthesizing them.
+
+The **Save draft**, **Return for revision** and **Publish grade** controls currently
+change only the in-page preview and are discarded on reload. They do not update a
+server record or make feedback visible to students. Persistent drafts, state-machine
+transitions, audit history and published feedback remain part of the v1 API and
+database migration work; these prototype controls must not be treated as grading
+actions.
+
+## 11. Homework module implementation blueprint
+
+This section records the requested implementation target. The current coding
+scaffold adds shared validation contracts and pure access/status rules only.
+Prisma models, migrations, persistent endpoints, upload storage, and assignment
+screens are not implemented until a PostgreSQL development database is configured.
+
+### Product decisions
+
+- The interface is English-only.
+- Each student belongs to at most one group. A teacher owns their groups.
+- Each assignment targets exactly one group.
+- AI creates a rubric-based review draft; only a teacher can publish a final grade
+  and student feedback. The experimental AI-writing signal never affects points.
+- Preserve the existing maximum of 10 MB per image. Validate MIME type using file
+  contents, not the filename or browser-provided type.
+
+### Target data model
+
+| Model | Important fields and relations |
+|---|---|
+| `User` | Existing identity and role; nullable `groupId → Group` for students. A teacher cannot be enrolled in a student group. |
+| `Group` | `teacherId → User`, name, `archivedAt`; one teacher owns each group. Archive groups instead of deleting records with assignment or submission history. |
+| `Assignment` | `teacherId → User`, `groupId → Group`, title, description, deadline, max attempts, status, version, timestamps. Creation validates that the teacher owns the selected group. |
+| `Criterion` | `assignmentId → Assignment`, title, description, max points, order. At least one criterion; total available points define the rubric scale. |
+| `Attempt` | `assignmentId → Assignment`, `studentId → User`, sequence number, text response, status, version, submitted time, nullable final grade/teacher feedback. Unique `(studentId, assignmentId, attemptNumber)`. |
+| `AiReview` | One per attempt: extracted text, criterion-level proposed scores/comments/evidence, overall draft, confidence, provider/model/prompt version, processing status. Never the published grade. |
+| `CriterionScore` | One per `(attemptId, criterionId)`; AI suggestion and teacher-approved points/comment stored separately. |
+| `StoredFile` | Private storage key, original name, detected MIME, byte size, checksum, uploader, created time; linked to an assignment image or an attempt image. Files are served only through an authorization-checked endpoint. |
+| `AttemptEvent` | Attempt, actor, old/new status, timestamp, optional note; append-only audit history for submission, AI review, draft save, return, and publish. |
+
+The existing Prisma schema is a logical v1 starting point, not yet compatible with
+the current SQLite tables. Align the one-group relation and file/response fields
+through a reviewed Prisma migration; do not edit an applied migration or migrate
+against production during development.
+
+### Target API
+
+All endpoints use the existing cookie session. Validate path, query and body before
+calling services. Return only data the requesting role is allowed to see.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /api/v1/groups` | Teacher | List only groups owned by the signed-in teacher. |
+| `POST /api/v1/files` | Teacher or student | Upload an image to private staged storage; return its file ID. Enforce size and magic-byte checks. |
+| `GET /api/v1/assignments?status=&groupId=&page=&pageSize=` | Student or teacher | Students receive assignments for their current group; teachers receive assignments only for owned groups. |
+| `POST /api/v1/assignments` | Teacher | Create assignment, rubric and group association in one transaction; verify group ownership and staged-image ownership. |
+| `GET /api/v1/assignments/:id` | Enrolled student or owning teacher | Read assignment, rubric, images and permitted submission summary. |
+| `PATCH /api/v1/assignments/:id` | Owning teacher | Edit or publish an assignment; lock rubric changes after submissions exist. |
+| `POST /api/v1/assignments/:id/attempts` | Enrolled student | Submit text and/or staged image IDs; verify publication, deadline and attempt limit; enqueue review and return `202`. |
+| `GET /api/v1/assignments/:id/attempts` | Owning teacher | List submissions and teacher-visible AI drafts for that assignment. |
+| `GET /api/v1/attempts/:id` | Student owner or owning teacher | Student sees only published feedback; teacher can also see the AI draft and evidence. |
+| `PATCH /api/v1/attempts/:id/review` | Owning teacher | Version-checked `save_draft`, `return_for_revision`, or `publish_grade`. Only publish makes the final grade/feedback visible to the student. |
+| `GET /api/v1/files/:id` | Authorized file owner/teacher/student | Stream a private image after checking its linked assignment/attempt access. Never expose a raw storage path. |
+
+Teacher list endpoints must constrain group ownership in the database query, not
+rely on client-supplied group IDs. Student assignment and attempt endpoints must
+constrain results by the authenticated student and their current group. A student's
+own past attempts remain visible in their history after a group change; this does not
+grant access to new assignments in the former group.
+
+### Status and automatic review
+
+Student list badges are derived from persisted state: `not_submitted`, `overdue`,
+`submitted`, `reviewing`, `reviewed`, or `returned`. `overdue` applies only when no
+attempt exists and the deadline has passed. AI completion alone is not `reviewed`
+for the student: only a teacher-published grade/feedback is.
+
+1. On submission, verify group membership, assignment publication, deadline, file
+   ownership, file limits and remaining attempts. Store the attempt and audit event
+   transactionally, then enqueue an idempotent review job by `attemptId`.
+2. The worker extracts text from text/image inputs, evaluates each criterion against
+   the assignment rubric, and returns JSON validated by `AiGradingDraftSchema`.
+   Student names/emails are not sent to the provider.
+3. Missing/low-quality evidence produces an insufficient-confidence draft, not a
+   fabricated score. Invalid output gets one repair attempt; transient errors use
+   bounded retries with backoff. After exhaustion, show a failed state for manual
+   teacher review.
+4. Persist suggested and teacher-approved criterion scores separately. AI output
+   remains private to teachers; the writing-likelihood signal is labelled
+   experimental and never changes a score.
+5. Teacher edits use optimistic `expectedVersion`. Saving a draft does not publish;
+   returning changes the attempt state and permits another submission within the
+   assignment's attempt limit; publishing atomically saves final criteria, grade,
+   feedback, state event and student-visible result.
+
+### Screens
+
+- **Student assignments:** responsive cards with title, description, group,
+  deadline, assignment images, attempts remaining and status filter.
+- **Assignment detail/submission:** full instructions and rubric, private image
+  previews, text and/or image answer form, upload progress, retryable errors and
+  submission confirmation.
+- **Student feedback:** one page for the submitted answer/images, published
+  criterion feedback, final grade and attempt history. Never expose unapproved AI
+  drafts.
+- **Teacher assignments/create:** owned-group selector only, title, description,
+  deadline, rubric editor and assignment-image upload; reject foreign group IDs
+  server-side regardless of UI state.
+- **Teacher submissions/review:** group/assignment/status filters; source work and
+  rubric draft; editable teacher score/comments; clear draft-vs-published state;
+  history and comparison of that student's attempts.
+
+Use the English labels “Not submitted”, “Submitted”, “Reviewing”, “Reviewed”,
+“Returned”, and “Overdue”; color is supplementary to text/icon status and must
+meet WCAG contrast and keyboard requirements at mobile and desktop breakpoints.
+
+### Edge cases to test
+
+- Foreign teacher group ID on create/update, teacher queue, assignment image or
+  file request: deny; do not reveal whether another teacher's resource exists.
+- Student moved to another group: new-group assignments only; preserve their own
+  historical submissions/feedback; recheck membership atomically at submission.
+- Group deletion: archive when referenced; never cascade-delete assignments,
+  attempts, audit events or files.
+- Deadline boundary/time zones: compare server UTC instants; reject new attempts
+  after deadline; keep already-submitted work reviewable.
+- Repeat/concurrent submission: assign sequence number transactionally; enforce
+  maximum attempts and unique sequence under concurrency.
+- Oversized, empty, corrupt or renamed non-image upload: reject before persistence;
+  stream with bounded memory, clean staged/orphan files, and never trust extension.
+- Duplicate upload, failed DB transaction or worker retry: idempotent attachment
+  and review behavior; no duplicate grade or attempt event.
+- AI timeout, invalid JSON, low OCR confidence or missing criterion: no
+  success-shaped/fabricated grade; retain teacher manual-review path.
+- Concurrent teacher edits: return `409` on stale version and reload the latest
+  draft rather than silently overwrite another teacher's work.
+- Student requests another student's attempt or an unapproved grade: deny and
+  return no private AI feedback.

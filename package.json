@@ -14,7 +14,7 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test tests/*.test.js && vitest run --coverage",
     "test:unit": "vitest run --coverage",
-    "lint": "eslint 'shared/**/*.ts' 'worker/**/*.ts' 'tests/unit/**/*.ts'",
+    "lint": "eslint 'client/src/**/*.ts' 'client/src/**/*.tsx' 'shared/**/*.ts' 'worker/**/*.ts' 'tests/unit/**/*.ts'",
     "typecheck": "tsc --noEmit",
     "test:e2e": "npm run build && playwright test"
   },
@@ -33,6 +33,7 @@
   "devDependencies": {
     "@playwright/test": "^1.52.0",
     "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
     "@vitejs/plugin-react": "^4.5.1",
     "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^9.1.2",
